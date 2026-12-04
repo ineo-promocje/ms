@@ -291,7 +291,51 @@
     td.idx .img-search { font-size: 12px; }
   }
 
+  /* Blok potwierdzenia i podpisów (widoczny tylko na wydruku) */
+  .sign-block {
+    width: 62%;
+    margin: 0;
+    padding-top: 2mm;
+    border-top: 1.5px solid #000;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .sign-title {
+    text-align: center;
+    font-size: 10.5px;
+    font-weight: 800;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    color: #000;
+  }
+  .sign-cols {
+    display: flex;
+    justify-content: space-between;
+    gap: 10mm;
+    padding: 0 4mm;
+    margin-top: 9mm;
+  }
+  .sign-col {
+    flex: 1;
+    text-align: center;
+    border-top: 1px solid #000;
+    padding-top: 2px;
+    font-size: 9.5px;
+    color: #333;
+  }
+
+  .print-head {
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8mm;
+    margin: 2mm 0 6mm 0;
+  }
+  .ph-left { padding-top: 1mm; }
+  .ph-title { font-size: 17px; color: #000; }
+  .ph-date { font-size: 27px; font-weight: 800; color: #000; line-height: 1.2; }
+
   @media print {
+    .print-head.print-only { display: flex !important; }
     :root {
       --bg: #f4f5f7;
       --surface: #fff;
@@ -325,7 +369,19 @@
 
 <div class="shell">
 <div id="dateLine" style="text-align:center;">Scalanie indeksów z pliku promocji z dnia <span id="genDate"></span></div>
-<div id="printDateLine" class="print-only" style="text-align:center;">Promocje z dnia <span id="genDatePrint"></span></div>
+<div id="printDateLine" class="print-head print-only">
+  <div class="ph-left">
+    <div class="ph-title">Promocje z dnia</div>
+    <div class="ph-date"><span id="genDatePrint"></span></div>
+  </div>
+  <div class="sign-block">
+    <div class="sign-title">Potwierdzam wykonanie promocji</div>
+    <div class="sign-cols">
+      <div class="sign-col">podpis</div>
+      <div class="sign-col">podpis</div>
+    </div>
+  </div>
+</div>
 <div class="toolbar no-print" style="margin-top:-6px; margin-bottom:10px; justify-content:center; text-align:center;">
   <div class="group">
     <label for="dateInput">Data promocji:</label>
