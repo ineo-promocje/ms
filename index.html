@@ -74,7 +74,19 @@
     border-color: #3b82f6;
   }
   #dropzone strong { color: #3b82f6; }
-  #fileInput { display: none; }
+  #fileInput { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; pointer-events: none; }
+  .filebtn {
+    display: inline-block;
+    font-size: 15px;
+    padding: 12px 28px;
+    border-radius: 10px;
+    border: 1px solid #3b82f6;
+    background: #3b82f6;
+    color: #fff;
+    cursor: pointer;
+  }
+  .filebtn:hover { opacity: 0.9; }
+  @media screen { .filebtn { font-size: 16px; padding: 13px 32px; } }
 
   .toolbar {
     display: flex;
@@ -398,8 +410,8 @@
 <div id="dropzone">
   <div class="icon">📄</div>
   <div class="text">Przeciągnij tutaj plik CSV</div>
-  <button type="button" id="btnChooseFile">Wybierz plik CSV</button>
-  <input type="file" id="fileInput" accept=".csv">
+  <label for="fileInput" id="btnChooseFile" class="filebtn">Wybierz plik CSV</label>
+  <input type="file" id="fileInput">
 </div>
 <div class="subtitle" style="margin-top:14px; text-align:center;">
   <div>▲ Przy stanie indeksu oznacza, że na tym indeksie jest podwyższenie ceny.</div>
@@ -435,7 +447,7 @@
     Ostatnie zmiany:
     <ul style="margin:4px 0 0 0; padding-left:18px;">
       <li>Usunięty problem z indeksami rowerów marki STORM. Program niestety je pominął ze względu na nietypowy format indeksu tej marki np. 24.IN1.0.....</li>
-      
+      >
     </ul>
   </div>
 </div>
@@ -449,13 +461,16 @@ let currentSort = 'default';
 
 const dropzone = document.getElementById('dropzone');
 const fileInput = document.getElementById('fileInput');
-const btnChooseFile = document.getElementById('btnChooseFile');
 const toolbar = document.getElementById('toolbar');
 const tableWrap = document.getElementById('tableWrap');
 const summaryEl = document.getElementById('summary');
 const pageStyle = document.getElementById('pageStyle');
 
-btnChooseFile.addEventListener('click', () => fileInput.click());
+dropzone.addEventListener('click', e => {
+  // klik w sam przycisk (label) otwiera wybór pliku sam z siebie - tu obsługujemy resztę pola
+  if (e.target.closest('label') || e.target === fileInput) return;
+  fileInput.click();
+});
 dropzone.addEventListener('dragover', e => { e.preventDefault(); dropzone.classList.add('drag'); });
 dropzone.addEventListener('dragleave', () => dropzone.classList.remove('drag'));
 dropzone.addEventListener('drop', e => {
@@ -544,6 +559,8 @@ dateInput.addEventListener('change', () => {
 
 function handleFile(file) {
   const reader = new FileReader();
+  reader.onerror = () => alert('Nie udało się odczytać pliku.');
+  reader.onloadend = () => { fileInput.value = ''; };
   reader.onload = (e) => {
     try {
       const text = e.target.result;
@@ -792,4 +809,86 @@ function isPriceIncrease(r) {
 
 // Skraca wyświetlaną markę dla długich nazw, które jako pełny tekst rozciągają kolumnę
 // (zwłaszcza na wydruku). Pełna nazwa marki (r.brand) nie jest zmieniana - to dotyczy
-// tylko tego, co trafia do komórki tabeli
+// tylko tego, co trafia do komórki tabeli (czyszczenie nazwy produktu i wyszukiwanie
+// obrazków nadal korzystają z pełnej, oryginalnej nazwy).
+function shortenBrand(brand) {
+  if (!brand) return brand;
+  const upper = brand.trim().toUpperCase();
+  if (upper === 'RUSSELL ATHLETIC') return 'RUSSELL ATH';
+  if (upper === 'MARTES ESSENTIALS') return 'MARTES ESS';
+  const tokens = brand.trim().split(/\s+/);
+  if (tokens.length > 1 && tokens[0].toUpperCase() === 'IQ') {
+    return 'IQ';
+  }
+  return brand;
+}
+
+function googleImagesUrl(idx, brand) {
+  const q = brand ? (idx + ' ' + brand) : idx;
+  return 'https://www.google.com/search?tbm=isch&q=' + encodeURIComponent(q);
+}
+
+function renderTable() {
+  if (mergedRows.length === 0) {
+    tableWrap.innerHTML = '<div id="empty">Brak danych do wyświetlenia.</div>';
+    return;
+  }
+  const rowsToShow = sortedRows();
+
+  summaryEl.innerHTML = `Scalono do <b>${mergedRows.length}</b> indeksów` +
+    ` &middot; suma stanu: <b>${mergedRows.reduce((s, r) => s + r.stan, 0)}</b>` +
+    (skippedZeroCount > 0 ? ` &middot; pominięto <b>${skippedZeroCount}</b> indeksów ze stanem 0` : '');
+
+  let html = '<table><colgroup>' +
+    (hasPodgrupa
+      ? '<col class="lp"><col class="idx" style="width:13%"><col class="podgrupa" style="width:15.8%"><col class="name" style="width:28.4%"><col class="brand" style="width:11.8%"><col class="price" style="width:10%"><col class="price" style="width:10%"><col class="stan" style="width:7%">'
+      : '<col class="lp"><col class="idx" style="width:14%"><col class="name" style="width:40%"><col class="brand" style="width:13%"><col class="price" style="width:11%"><col class="price" style="width:11%"><col class="stan" style="width:7%">') +
+    '</colgroup><thead><tr>' +
+    '<th class="lp">Lp.</th><th>Indeks</th>' +
+    (hasPodgrupa ? '<th>Podgrupa</th>' : '') +
+    '<th>Nazwa produktu</th><th>Marka</th>' +
+    '<th class="num">Aktualna Cena RRP<span class="th-sub">(Pierwotna)</span></th><th class="num detal">Obniżona Cena Detal</th><th class="stan">Stan</th>' +
+    '</tr></thead><tbody>';
+
+  let rowNum = 0;
+  for (const r of rowsToShow) {
+    rowNum++;
+    const isIncrease = isPriceIncrease(r);
+    html += `<tr${isIncrease ? ' class="price-increase"' : ''}>
+      <td class="lp">${rowNum}</td>
+      <td class="idx">${escapeHtml(r.idx)}<a class="img-search no-print" href="${googleImagesUrl(r.idx, r.brand)}" target="_blank" rel="noopener">🔍</a></td>
+      ${hasPodgrupa ? `<td>${escapeHtml(r.podgrupa)}</td>` : ''}
+      <td>${escapeHtml(r.name)}</td>
+      <td>${escapeHtml(shortenBrand(r.brand))}</td>
+      <td class="num">${escapeHtml(r.priceRRP)}</td>
+      <td class="num detal">${escapeHtml(r.priceDetal)}</td>
+      <td class="stan"><span class="stan-wrap"><span class="stan-num">${r.stan}</span><span class="up-arrow${isIncrease ? ' visible' : ''}" title="Cena obniżona jest taka sama lub wyższa niż cena aktualna - to podwyżka ceny, do zrobienia w pierwszej kolejności">▲</span></span></td>
+    </tr>`;
+  }
+  html += '</tbody></table>';
+  tableWrap.innerHTML = html;
+}
+
+function escapeHtml(s) {
+  return String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function csvEscape(val) {
+  const s = String(val);
+  if (s.includes(';') || s.includes('"') || s.includes('\n')) {
+    return '"' + s.replace(/"/g, '""') + '"';
+  }
+  return s;
+}
+
+function timestamp() {
+  const d = new Date();
+  const p = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}`;
+}
+</script>
+</body>
+</html>
