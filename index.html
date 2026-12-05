@@ -430,12 +430,12 @@
 <div id="tableWrap"></div>
 
 <div class="no-print" style="text-align:center; font-size:12px; color:#7a8290; margin-top:28px;">
-  Wykonanie: M415 Jasło.<br>Wersja z dnia: <b>03.11.2026</b>
+  Wykonanie: M415 Jasło.<br>Wersja z dnia: <b>05.12.2026</b>
   <div style="margin-top:10px; font-size:11.5px; color:#9aa0ac; max-width:520px; margin-left:auto; margin-right:auto; text-align:left;">
     Ostatnie zmiany:
     <ul style="margin:4px 0 0 0; padding-left:18px;">
-      <li>Poprawione indeksy starszych produktów marek własnych (kod koloru nie trafia już do nazwy).</li>
-      <li>Skrócone nazwy długich marek, żeby niepotrzebnie nie powiększały wierszy (np. RUSSELL ATHLETIC → RUSSELL ATH, MARTES ESSENTIALS → MARTES ESS, IQ INTELLIGENCE QUALITY → IQ).</li>
+      <li>Usunięty problem z indeksami rowerów marki STORM. Program niestety je pominął ze względu na nietypowy format indeksu tej marki np. 24.IN1.0.....</li>
+      
     </ul>
   </div>
 </div>
@@ -567,6 +567,9 @@ function parseCSV(text) {
   const lines = text.split(/\r\n|\n|\r/).filter(l => l.length > 0);
   if (lines.length === 0) return [];
 
+  // Cudzysłów traktujemy jako ogranicznik pola tylko na początku pola ("...").
+  // Cudzysłów w środku tekstu (np. cale w nazwie roweru: ST 17" RÓŻOWY) jest zwykłym znakiem -
+  // wcześniej taki znak "połykał" resztę wiersza i indeksy były pomijane.
   const parseLine = (line) => {
     const out = [];
     let cur = '';
@@ -576,10 +579,11 @@ function parseCSV(text) {
       if (inQuotes) {
         if (ch === '"') {
           if (line[i + 1] === '"') { cur += '"'; i++; }
-          else inQuotes = false;
+          else if (i + 1 >= line.length || line[i + 1] === ';') inQuotes = false;
+          else cur += ch; // cudzysłów w środku pola w cudzysłowie
         } else cur += ch;
       } else {
-        if (ch === '"') inQuotes = true;
+        if (ch === '"' && cur.length === 0) inQuotes = true;
         else if (ch === ';') { out.push(cur); cur = ''; }
         else cur += ch;
       }
@@ -788,86 +792,4 @@ function isPriceIncrease(r) {
 
 // Skraca wyświetlaną markę dla długich nazw, które jako pełny tekst rozciągają kolumnę
 // (zwłaszcza na wydruku). Pełna nazwa marki (r.brand) nie jest zmieniana - to dotyczy
-// tylko tego, co trafia do komórki tabeli (czyszczenie nazwy produktu i wyszukiwanie
-// obrazków nadal korzystają z pełnej, oryginalnej nazwy).
-function shortenBrand(brand) {
-  if (!brand) return brand;
-  const upper = brand.trim().toUpperCase();
-  if (upper === 'RUSSELL ATHLETIC') return 'RUSSELL ATH';
-  if (upper === 'MARTES ESSENTIALS') return 'MARTES ESS';
-  const tokens = brand.trim().split(/\s+/);
-  if (tokens.length > 1 && tokens[0].toUpperCase() === 'IQ') {
-    return 'IQ';
-  }
-  return brand;
-}
-
-function googleImagesUrl(idx, brand) {
-  const q = brand ? (idx + ' ' + brand) : idx;
-  return 'https://www.google.com/search?tbm=isch&q=' + encodeURIComponent(q);
-}
-
-function renderTable() {
-  if (mergedRows.length === 0) {
-    tableWrap.innerHTML = '<div id="empty">Brak danych do wyświetlenia.</div>';
-    return;
-  }
-  const rowsToShow = sortedRows();
-
-  summaryEl.innerHTML = `Scalono do <b>${mergedRows.length}</b> indeksów` +
-    ` &middot; suma stanu: <b>${mergedRows.reduce((s, r) => s + r.stan, 0)}</b>` +
-    (skippedZeroCount > 0 ? ` &middot; pominięto <b>${skippedZeroCount}</b> indeksów ze stanem 0` : '');
-
-  let html = '<table><colgroup>' +
-    (hasPodgrupa
-      ? '<col class="lp"><col class="idx" style="width:13%"><col class="podgrupa" style="width:15.8%"><col class="name" style="width:28.4%"><col class="brand" style="width:11.8%"><col class="price" style="width:10%"><col class="price" style="width:10%"><col class="stan" style="width:7%">'
-      : '<col class="lp"><col class="idx" style="width:14%"><col class="name" style="width:40%"><col class="brand" style="width:13%"><col class="price" style="width:11%"><col class="price" style="width:11%"><col class="stan" style="width:7%">') +
-    '</colgroup><thead><tr>' +
-    '<th class="lp">Lp.</th><th>Indeks</th>' +
-    (hasPodgrupa ? '<th>Podgrupa</th>' : '') +
-    '<th>Nazwa produktu</th><th>Marka</th>' +
-    '<th class="num">Aktualna Cena RRP<span class="th-sub">(Pierwotna)</span></th><th class="num detal">Obniżona Cena Detal</th><th class="stan">Stan</th>' +
-    '</tr></thead><tbody>';
-
-  let rowNum = 0;
-  for (const r of rowsToShow) {
-    rowNum++;
-    const isIncrease = isPriceIncrease(r);
-    html += `<tr${isIncrease ? ' class="price-increase"' : ''}>
-      <td class="lp">${rowNum}</td>
-      <td class="idx">${escapeHtml(r.idx)}<a class="img-search no-print" href="${googleImagesUrl(r.idx, r.brand)}" target="_blank" rel="noopener">🔍</a></td>
-      ${hasPodgrupa ? `<td>${escapeHtml(r.podgrupa)}</td>` : ''}
-      <td>${escapeHtml(r.name)}</td>
-      <td>${escapeHtml(shortenBrand(r.brand))}</td>
-      <td class="num">${escapeHtml(r.priceRRP)}</td>
-      <td class="num detal">${escapeHtml(r.priceDetal)}</td>
-      <td class="stan"><span class="stan-wrap"><span class="stan-num">${r.stan}</span><span class="up-arrow${isIncrease ? ' visible' : ''}" title="Cena obniżona jest taka sama lub wyższa niż cena aktualna - to podwyżka ceny, do zrobienia w pierwszej kolejności">▲</span></span></td>
-    </tr>`;
-  }
-  html += '</tbody></table>';
-  tableWrap.innerHTML = html;
-}
-
-function escapeHtml(s) {
-  return String(s)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
-}
-
-function csvEscape(val) {
-  const s = String(val);
-  if (s.includes(';') || s.includes('"') || s.includes('\n')) {
-    return '"' + s.replace(/"/g, '""') + '"';
-  }
-  return s;
-}
-
-function timestamp() {
-  const d = new Date();
-  const p = n => String(n).padStart(2, '0');
-  return `${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}`;
-}
-</script>
-</body>
-</html>
+// tylko tego, co trafia do komórki tabeli
