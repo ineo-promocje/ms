@@ -336,6 +336,34 @@
     color: #333;
   }
 
+  /* Okienko z komunikatem po wejściu na stronę */
+  #noticeOverlay {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background: rgba(20, 24, 32, 0.55);
+  }
+  #noticeOverlay[hidden] { display: none; }
+  .notice-box {
+    width: 100%;
+    max-width: 480px;
+    background: #fff;
+    color: #1f2430;
+    border-radius: 16px;
+    padding: 26px 26px 22px;
+    box-shadow: 0 12px 40px rgba(0,0,0,0.3);
+    text-align: left;
+  }
+  .notice-box h2 { margin: 0 0 12px 0; font-size: 20px; }
+  .notice-box p { margin: 0 0 12px 0; font-size: 15.5px; line-height: 1.55; }
+  .notice-box .notice-actions { text-align: right; margin-top: 18px; }
+  .notice-box button { font-size: 16px; padding: 10px 34px; border-radius: 10px; }
+  @media print { #noticeOverlay { display: none !important; } }
+
   .print-head {
     align-items: flex-start;
     justify-content: space-between;
@@ -378,6 +406,16 @@
 <script data-goatcounter="https://kuchen.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
 </head>
 <body>
+
+<div id="noticeOverlay" class="no-print" hidden>
+  <div class="notice-box" role="dialog" aria-modal="true" aria-labelledby="noticeTitle">
+    <h2 id="noticeTitle">Ważna informacja</h2>
+    <p><b>Usunięty problem z brakującymi indeksami rowerów w ostatniej promocji.</b> Program pomijał je ze względu na znak cala (&quot;) w nazwie. Błąd został naprawiony, przeprasam za zamieszanie. Podziękowania dla M102 za wyłapanie błędu informacje na WhatsAppie :)</p>
+    <p>Warto sprawdzić, czy wszystkie indeksy się zgadzają.</p>
+    <div class="notice-actions"><button type="button" id="noticeOk">OK</button></div>
+  </div>
+</div>
+
 
 <div class="shell">
 <div id="dateLine" style="text-align:center;">Scalanie indeksów z pliku promocji z dnia <span id="genDate"></span></div>
@@ -889,6 +927,23 @@ function timestamp() {
   const p = n => String(n).padStart(2, '0');
   return `${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}`;
 }
+
+// --- Okienko z komunikatem po wejściu na stronę ---
+// Żeby je wyłączyć (np. za kilka dni), zmień true na false w linijce poniżej.
+// Treść okienka jest wyżej w kodzie, w bloku <div id="noticeOverlay">.
+const SHOW_NOTICE = true;
+(function initNotice() {
+  const overlay = document.getElementById('noticeOverlay');
+  const okBtn = document.getElementById('noticeOk');
+  if (!overlay || !okBtn) return;
+  if (!SHOW_NOTICE) { overlay.remove(); return; }
+  const close = () => { overlay.hidden = true; document.removeEventListener('keydown', onKey); };
+  const onKey = (e) => { if (e.key === 'Escape' || e.key === 'Enter') close(); };
+  okBtn.addEventListener('click', close);
+  document.addEventListener('keydown', onKey);
+  overlay.hidden = false;
+  okBtn.focus();
+})();
 </script>
 </body>
 </html>
